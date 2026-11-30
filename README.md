@@ -6,6 +6,9 @@
   [![Latest release](https://img.shields.io/github/v/release/SoupDevs/BooruRamen)](https://github.com/SoupDevs/BooruRamen/releases/latest)
   [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Android-ec4899)](https://github.com/SoupDevs/BooruRamen/releases/latest)
   [![License](https://img.shields.io/badge/license-GPLv3-blue)](https://www.gnu.org/licenses/gpl-3.0)
+  
+  [![Discord](https://img.shields.io/badge/Discord-Join%20Server-5865F2?logo=discord&logoColor=white)](https://discord.gg/qsadpmRJuE)
+  [![Follow on X](https://img.shields.io/badge/Follow%20on%20X-000000?style=for-the-badge&logo=x&logoColor=white)](https://x.com/MrSoupDev)
 </div>
 
 BooruRamen turns your favorite booru sites into one endless, personalized feed.
