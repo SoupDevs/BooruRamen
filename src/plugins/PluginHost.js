@@ -213,6 +213,9 @@ export class PluginHost {
       errorCount: 0,
       // Hook names and features it registered while on, for the Plugins page.
       uses: [],
+      // Its saved settings, as a stable string; the feed's filter signature
+      // reads it so a setting change re-filters queued posts.
+      settingsState: '',
     });
     // The definition and cleanup lists stay out of Vue's reactivity.
     this.records.set(def.id, { record, def: markRaw(def), disposers: [] });
@@ -255,6 +258,7 @@ export class PluginHost {
     const { record, def } = entry;
     record.error = '';
     record.active = true;
+    this.refreshSettingsState(id);
     try {
       const dispose = await withTimeout(def.setup(this.createApi(entry)), SETUP_TIMEOUT_MS);
       if (typeof dispose === 'function') entry.disposers.push(dispose);
@@ -304,12 +308,21 @@ export class PluginHost {
     return Object.fromEntries(entry.def.settings.map(setting => [setting.key, setting.key in saved ? coerceSetting(setting, saved[setting.key]) : setting.default]));
   }
 
+  /** Copy a plugin's saved settings onto its reactive record. */
+  refreshSettingsState(id) {
+    const entry = this.records.get(id);
+    if (!entry) return;
+    const values = this.getSettings(id);
+    entry.record.settingsState = JSON.stringify(Object.keys(values).sort().map(key => [key, values[key]]));
+  }
+
   setSetting(id, key, value) {
     const entry = this.records.get(id);
     const setting = entry?.def.settings.find(item => item.key === key);
     if (!setting) throw new Error(`Plugin "${id}" has no setting "${key}"`);
     const coerced = coerceSetting(setting, value);
     storage.set(this.settingsKey(id), JSON.stringify({ ...readJson(this.settingsKey(id), {}), [key]: coerced }));
+    this.refreshSettingsState(id);
     for (const listener of [...(entry.settingListeners || [])]) {
       try { listener(key, coerced); } catch (error) { this.reportError(id, `settings.onChange: ${error?.message || error}`); }
     }

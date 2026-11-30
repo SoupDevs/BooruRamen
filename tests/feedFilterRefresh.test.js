@@ -37,6 +37,7 @@ function feed(query = {}) {
       resetExploreSession() {},
       restorePool() {},
       applyContentFilters: posts => posts,
+      settleContentFilters: async ({ selectedRatings, blacklist }) => ({ selectedRatings, blacklist, empty: false }),
       applyClientSideFilters: posts => posts,
       getCuratedExploreFeed: () => new Promise(resolve => calls.push(resolve)),
     },
@@ -58,6 +59,13 @@ describe('feed filter signature', () => {
     expect(feedFilterSignature({ tagAlwaysInclude: ['a', 'b'], overrideNeverInclude: ['q'] }, [{ id: 'x', enabled: true }])).not.toBe(base);
     expect(feedFilterSignature({ tagAlwaysInclude: ['a', 'b'] }, [{ id: 'x', enabled: true }, { id: 'y', enabled: true }])).not.toBe(base);
     expect(feedFilterSignature({ tagAlwaysInclude: ['a', 'b'] }, [])).not.toBe(base);
+  });
+
+  it('changes with the settings of a plugin that shapes the content filters', () => {
+    const shaping = state => [{ id: 'x', enabled: true, uses: ['feed:filters'], settingsState: state }];
+    expect(feedFilterSignature({}, shaping('[["a",true]]'))).not.toBe(feedFilterSignature({}, shaping('[["a",false]]')));
+    const other = state => [{ id: 'x', enabled: true, uses: ['feed:score'], settingsState: state }];
+    expect(feedFilterSignature({}, other('[["a",true]]'))).toBe(feedFilterSignature({}, other('[["a",false]]')));
   });
 });
 
@@ -149,6 +157,17 @@ describe('posts held from before a filter change', () => {
     vm.recommendationSystem.takeRecoveryPick = async () => current;
     await vm.insertRecoveryPick();
     expect(vm.posts.map(p => p.id)).toEqual([1, 9, 2]);
+  });
+
+  it('drops a reserve pick the current content filters reject', async () => {
+    const { vm } = feed();
+    vm.posts = [post(1), post(2)];
+    vm.currentPostIndex = 0;
+    vm.recommendationSystem.applyContentFilters = (posts, { selectedRatings }) => posts.filter(p => selectedRatings.includes(p.rating));
+    vm.recommendationSystem.contentFilters = { selectedRatings: ['s'], blacklist: [], empty: false };
+    vm.recommendationSystem.takeRecoveryPick = async () => ({ ...post(9), _filters: vm.currentFilterSignature() });
+    await vm.insertRecoveryPick();
+    expect(vm.posts.map(p => p.id)).toEqual([1, 2]);
   });
 
   it('drops batch and restored posts fetched under other filters', async () => {

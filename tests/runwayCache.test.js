@@ -74,6 +74,7 @@ function feed() {
       restorePool(posts) { restoredPool.push(...posts); },
       applyContentFilters: (posts, { blacklist, selectedRatings }) => posts.filter(p => !blacklist.some(tag => p.tag_string.split(' ').includes(tag)) && selectedRatings.includes({ g: 'general' }[p.rating])),
       applyClientSideFilters: posts => posts,
+      settleContentFilters: async ({ selectedRatings, blacklist }) => ({ selectedRatings: vm.settledRatings || selectedRatings, blacklist, empty: false }),
       getCuratedExploreFeed: () => new Promise(resolve => calls.push(resolve)),
     },
   };
@@ -103,6 +104,19 @@ describe('feed start from a saved runway', () => {
     calls[0]([10, 11, 12, 13, 14].map(id => post(id)));
     await flush();
     expect(vm.posts.map(p => p.id)).toEqual([1, 5, 10, 11, 12, 13, 14]);
+  });
+
+  it('checks restored posts against the ratings the feed settles on', async () => {
+    const { vm, calls } = feed();
+    vm.recommendationSystem.applyContentFilters = (posts, { selectedRatings }) => posts.filter(p => selectedRatings.includes({ g: 'general', s: 'sensitive' }[p.rating]));
+    vm.settledRatings = ['sensitive'];
+    cache.saved = { runway: [post(1), post(2, 'cat', 's')], pool: [] };
+    vm.runwayRestoreTried = false;
+    vm.fetchPosts(true);
+    await flush();
+    expect(vm.posts.map(p => p.id)).toEqual([2]);
+    calls[0]([]);
+    await flush();
   });
 
   it('does not restore into Deep Dive', async () => {

@@ -353,6 +353,25 @@ class RecommendationSystem {
     return allowed.filter(post => !post.rating || ratingCodes.has(RATING_CODES[post.rating] || post.rating));
   }
 
+  /**
+   * The feed's content filters for the next batch: the defaults, unless a
+   * plugin the user turned on changes them through 'feed:filters', narrowed
+   * by the user's override rules. `empty` is true when the rules leave
+   * nothing, and the feed then shows nothing rather than an unfiltered
+   * query. The result is also kept as `contentFilters` so posts held back
+   * earlier can be checked against it before they are shown.
+   */
+  async settleContentFilters({ selectedRatings: defaultRatings = FEED_RATINGS, blacklist: defaultBlacklist = [], whitelist = [] } = {}) {
+    const { ratings: filterRatings, blacklist } = await runFiltersHook(
+      { ratings: [...defaultRatings], blacklist: [...defaultBlacklist] },
+      { deepDive: deepDiveState.active, whitelist: [...whitelist] }
+    );
+    const selectedRatings = withoutNeverIncluded(filterRatings, useSettingsStore().overrideNeverInclude);
+    const empty = filterRatings.length > 0 && selectedRatings.length === 0;
+    this.contentFilters = { selectedRatings, blacklist, empty };
+    return { selectedRatings, blacklist, empty };
+  }
+
   async getCuratedExploreFeed(fetchFunction, options = {}) {
     const modeGeneration = deepDiveState.generation;
     const poolEpoch = this.poolEpoch;
@@ -369,17 +388,8 @@ class RecommendationSystem {
       contextPosts = []
     } = options;
 
-    // The feed's content filters: the defaults, unless a plugin the user
-    // turned on changes them through 'feed:filters'.
-    const { ratings: filterRatings, blacklist } = await runFiltersHook(
-      { ratings: [...defaultRatings], blacklist: [...defaultBlacklist] },
-      { deepDive: deepDiveState.active, whitelist: [...whitelist] }
-    );
-    // The user's Never Include override rules narrow the result further. If
-    // they leave nothing, the feed shows nothing rather than an unfiltered
-    // query.
-    const selectedRatings = withoutNeverIncluded(filterRatings, useSettingsStore().overrideNeverInclude);
-    if (filterRatings.length > 0 && selectedRatings.length === 0) return [];
+    const { selectedRatings, blacklist, empty } = await this.settleContentFilters({ selectedRatings: defaultRatings, blacklist: defaultBlacklist, whitelist });
+    if (empty) return [];
 
     // Only rebuilds when interactions arrived since the last build: the feed
     // can call this many times while filling one runway.
