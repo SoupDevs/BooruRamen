@@ -432,7 +432,8 @@ export default {
         // Reports made since the pick was set aside still apply.
         // So do changed filters: the pick may have been held under old ones.
         const filters = this.currentFilterSignature();
-        const allowed = excludeDuplicateContent(ReportService.filterPosts([pick], await ReportService.getBlockSets()), seen).filter(post => fetchedUnder(post, filters));
+        const gated = this.passesContentFilters([pick], this.recommendationSystem.contentFilters);
+        const allowed = excludeDuplicateContent(ReportService.filterPosts(gated, await ReportService.getBlockSets()), seen).filter(post => fetchedUnder(post, filters));
         if (!allowed.length || this.posts !== posts || this.currentPostIndex !== index) return;
         this.posts = [...posts.slice(0, index + 1), pick, ...posts.slice(index + 1)];
       } catch (error) { console.warn('[Feed] Recovery pick unavailable:', error.message); }
@@ -519,6 +520,16 @@ export default {
           }
         }
       }
+    },
+    /**
+     * Posts that pass the feed's content filters ({ selectedRatings,
+     * blacklist, empty }). No filters settled yet lets them through; the
+     * batch that brought them was already gated.
+     */
+    passesContentFilters(posts, contentFilters) {
+      if (!contentFilters) return posts;
+      if (contentFilters.empty) return [];
+      return this.recommendationSystem.applyContentFilters(posts, contentFilters);
     },
     currentFilterSignature() {
       return feedFilterSignature(useSettingsStore(), pluginHost.state.plugins);
@@ -757,8 +768,10 @@ export default {
       if (!saved) return [];
       const rs = this.recommendationSystem;
       const filters = this.currentFilterSignature();
+      // The same content filters a fresh batch would get, plugins included.
+      const contentFilters = await rs.settleContentFilters({ selectedRatings: FEED_RATINGS, blacklist, whitelist });
       const allowed = posts => excludeDuplicateContent(
-        ReportService.filterPosts(rs.applyClientSideFilters(rs.applyContentFilters(posts, { blacklist, selectedRatings: FEED_RATINGS }), { whitelist }), blockSets),
+        ReportService.filterPosts(rs.applyClientSideFilters(this.passesContentFilters(posts, contentFilters), { whitelist }), blockSets),
         blockedKeys
       ).filter(post => fetchedUnder(post, filters));
       const runway = allowed(saved.runway);

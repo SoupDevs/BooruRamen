@@ -172,6 +172,16 @@ describe('PluginHost settings, storage and extensions', () => {
     expect(coerceSetting({ type: 'number', default: 2 }, 'abc')).toBe(2);
   });
 
+  it('mirrors its saved settings on the plugin record', async () => {
+    const host = await startedHost();
+    const id = uniqueId();
+    const record = await registerOn(host, { id, name: 'Mirror', settings: [{ key: 'on', type: 'boolean', default: true }], setup() {} });
+    const before = record.settingsState;
+    expect(before).toContain('"on",true');
+    host.setSetting(id, 'on', false);
+    expect(record.settingsState).not.toBe(before);
+  });
+
   it('keeps each plugin\'s storage apart', async () => {
     const host = await startedHost();
     let a, b;

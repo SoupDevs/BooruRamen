@@ -12,16 +12,22 @@
  * feedFilters.js
  * What decides which posts may enter the feed besides the search itself
  * (whitelist, blacklist, media type): the user's override rules and the
- * plugins that are on, since a plugin can change what the feed fetches and
- * keeps. When any of it changes, posts queued under the old rules no longer
+ * plugins that are on (with the settings of those that shape the content
+ * filters), since a plugin can change what the feed fetches and keeps. When any of it changes, posts queued under the old rules no longer
  * apply and the feed is filled again.
  */
+
+// A plugin that shapes the content filters counts with its settings, so
+// changing one of them re-filters the feed like turning the plugin on or off.
+const pluginFilterKey = plugin => (Array.isArray(plugin.uses) && plugin.uses.includes('feed:filters') && plugin.settingsState
+  ? `${plugin.id}:${plugin.settingsState}`
+  : plugin.id);
 
 const sorted = list => (Array.isArray(list) ? [...list].map(String).sort() : []);
 
 /**
  * @param {Object} settings - the settings store (or a plain object shaped like it)
- * @param {Object[]} plugins - plugin records ({ id, enabled })
+ * @param {Object[]} plugins - plugin records ({ id, enabled, uses, settingsState })
  * @returns {string} equal for equal filters, whatever the order
  */
 export function feedFilterSignature(settings = {}, plugins = []) {
@@ -29,7 +35,7 @@ export function feedFilterSignature(settings = {}, plugins = []) {
     alwaysInclude: sorted(settings.tagAlwaysInclude),
     neverInclude: sorted(settings.tagNeverInclude),
     neverIncludeOptions: sorted(settings.overrideNeverInclude),
-    plugins: sorted((plugins || []).filter(plugin => plugin && plugin.enabled).map(plugin => plugin.id)),
+    plugins: sorted((plugins || []).filter(plugin => plugin && plugin.enabled).map(pluginFilterKey)),
   });
 }
 
